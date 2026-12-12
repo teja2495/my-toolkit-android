@@ -19,6 +19,7 @@ import com.tk.myapp.api.Message
 import com.tk.myapp.api.OpenAiRequest
 import com.tk.myapp.data.common.Storage
 import com.tk.myapp.data.rewritely.RewritePrompt
+import com.tk.myapp.feature.texpand.TexpandExpander
 import com.tk.myapp.feature.typemachine.TypemachineRecorder
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -101,6 +102,12 @@ class MyAccessibilityService : AccessibilityService() {
             AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED -> {
                 runCatching { TypemachineRecorder.onTextChanged(applicationContext, event) }
                     .onFailure { Log.e(TAG, "Typemachine capture failed", it) }
+                val expanded = runCatching {
+                    TexpandExpander.onTextChanged(applicationContext, event) {
+                        findCurrentFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+                    }
+                }.onFailure { Log.e(TAG, "Texpand failed", it) }.getOrDefault(false)
+                if (expanded) return
                 val focused = findCurrentFocus(AccessibilityNodeInfo.FOCUS_INPUT)
                 handleShortcutTriggers(focused)
             }

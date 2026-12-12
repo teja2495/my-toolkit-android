@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Shield
+import androidx.compose.material.icons.automirrored.outlined.ShortText
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -67,7 +68,8 @@ fun MainScreen(
     onNavigateToApiKeys: () -> Unit,
     onNavigateToPermissions: () -> Unit,
     onNavigateToPhoneIntegration: () -> Unit,
-    onNavigateToTypemachine: () -> Unit
+    onNavigateToTypemachine: () -> Unit,
+    onNavigateToTexpand: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -110,7 +112,7 @@ fun MainScreen(
             ) {
                 SegmentRow(
                     headline = "Accessibility is off",
-                    supporting = "Rewritely needs it in other apps",
+                    supporting = "Rewritely, Texpand and Typemachine need it",
                     leading = {
                         ShapeIcon(
                             icon = Icons.Outlined.Shield,
@@ -155,6 +157,18 @@ fun MainScreen(
                         accent = MaterialTheme.colorScheme.secondaryContainer,
                         onAccent = MaterialTheme.colorScheme.onSecondaryContainer,
                         onClick = onNavigateToTypemachine
+                    )
+                },
+                { shape ->
+                    NavSegment(
+                        shape = shape,
+                        title = "Texpand",
+                        supporting = "Shortcuts that expand to longer text",
+                        icon = Icons.AutoMirrored.Outlined.ShortText,
+                        polygon = MaterialShapes.Clover4Leaf,
+                        accent = MaterialTheme.colorScheme.tertiaryContainer,
+                        onAccent = MaterialTheme.colorScheme.onTertiaryContainer,
+                        onClick = onNavigateToTexpand
                     )
                 },
                 { shape ->

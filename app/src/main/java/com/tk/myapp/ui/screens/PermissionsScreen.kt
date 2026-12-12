@@ -97,9 +97,9 @@ fun PermissionsScreen(onBack: () -> Unit) {
                         SegmentRow(
                             headline = "Accessibility",
                             supporting = if (isAccessibilityEnabled) {
-                                "On. Rewritely can work in your chosen apps."
+                                "On. Rewritely and Texpand can work in other apps."
                             } else {
-                                "Off. Turn it on so Rewritely can work in other apps."
+                                "Off. Turn it on so Rewritely and Texpand can work in other apps."
                             },
                             leading = {
                                 ShapeIcon(

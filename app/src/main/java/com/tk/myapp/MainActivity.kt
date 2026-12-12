@@ -21,6 +21,7 @@ import com.tk.myapp.ui.screens.MacFolderBrowserScreen
 import com.tk.myapp.ui.screens.MainScreen
 import com.tk.myapp.ui.screens.PermissionsScreen
 import com.tk.myapp.ui.screens.PhoneIntegrationScreen
+import com.tk.myapp.ui.screens.TexpandScreen
 import com.tk.myapp.ui.screens.TypemachineScreen
 import com.tk.myapp.ui.theme.MyAppTheme
 
@@ -65,11 +66,15 @@ class MainActivity : ComponentActivity() {
                             onNavigateToApiKeys = { navController.navigate("api_keys") },
                             onNavigateToPermissions = { navController.navigate("permissions") },
                             onNavigateToPhoneIntegration = { navController.navigate("phone_integration") },
-                            onNavigateToTypemachine = { navController.navigate("typemachine") }
+                            onNavigateToTypemachine = { navController.navigate("typemachine") },
+                            onNavigateToTexpand = { navController.navigate("texpand") }
                         )
                     }
                     composable("typemachine") {
                         TypemachineScreen(onBack = { navController.popBackStack() })
+                    }
+                    composable("texpand") {
+                        TexpandScreen(onBack = { navController.popBackStack() })
                     }
                     composable("api_keys") {
                         ApiKeysScreen(onBack = { navController.popBackStack() })
