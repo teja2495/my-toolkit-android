@@ -3,6 +3,8 @@ package com.tk.myapp.feature.texpand
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 
@@ -65,18 +67,44 @@ object TexpandExpander {
         )
         if (!replaced) return false
         lastSetText = target.text
+        setCursor(node, target.cursor)
+        ensureCursor(node, target)
+        return true
+    }
+
+    private fun setCursor(node: AccessibilityNodeInfo, cursor: Int) {
         node.performAction(
             AccessibilityNodeInfo.ACTION_SET_SELECTION,
             Bundle().apply {
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, target.cursor)
-                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, target.cursor)
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_START_INT, cursor)
+                putInt(AccessibilityNodeInfo.ACTION_ARGUMENT_SELECTION_END_INT, cursor)
             }
         )
-        return true
+    }
+
+    /**
+     * Some apps apply the new text late and then move the cursor themselves, losing the position
+     * set right after it. Check again shortly after, unless the text has changed since.
+     */
+    private fun ensureCursor(node: AccessibilityNodeInfo, target: TexpandResult) {
+        handler.removeCallbacksAndMessages(null)
+        CURSOR_CHECK_DELAYS_MS.forEach { delayMs ->
+            handler.postDelayed({
+                runCatching {
+                    if (node.refresh() && node.text?.toString() == target.text &&
+                        (node.textSelectionStart != target.cursor || node.textSelectionEnd != target.cursor)
+                    ) {
+                        setCursor(node, target.cursor)
+                    }
+                }
+            }, delayMs)
+        }
     }
 
     private class PendingUndo(val original: TexpandResult, val expanded: TexpandResult)
 
+    private val CURSOR_CHECK_DELAYS_MS = longArrayOf(50, 150, 300)
+    private val handler = Handler(Looper.getMainLooper())
     private var pendingUndo: PendingUndo? = null
     private var lastSetText: String? = null
 }
