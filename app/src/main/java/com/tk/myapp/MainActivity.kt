@@ -17,6 +17,8 @@ import androidx.navigation.navArgument
 import com.tk.myapp.feature.phoneintegration.MacRemoteFileCategory
 import com.tk.myapp.feature.phoneintegration.PhoneIntegrationController
 import com.tk.myapp.ui.screens.ApiKeysScreen
+import com.tk.myapp.ui.screens.BuzzkillRuleScreen
+import com.tk.myapp.ui.screens.BuzzkillScreen
 import com.tk.myapp.ui.screens.MacFolderBrowserScreen
 import com.tk.myapp.ui.screens.MainScreen
 import com.tk.myapp.ui.screens.PermissionsScreen
@@ -67,7 +69,31 @@ class MainActivity : ComponentActivity() {
                             onNavigateToPermissions = { navController.navigate("permissions") },
                             onNavigateToPhoneIntegration = { navController.navigate("phone_integration") },
                             onNavigateToTypemachine = { navController.navigate("typemachine") },
-                            onNavigateToTexpand = { navController.navigate("texpand") }
+                            onNavigateToTexpand = { navController.navigate("texpand") },
+                            onNavigateToBuzzkill = { navController.navigate("buzzkill") }
+                        )
+                    }
+                    composable("buzzkill") {
+                        BuzzkillScreen(
+                            onBack = { navController.popBackStack() },
+                            onOpenRule = { id ->
+                                navController.navigate(if (id == null) "buzzkill_rule" else "buzzkill_rule?id=$id")
+                            }
+                        )
+                    }
+                    composable(
+                        route = "buzzkill_rule?id={id}",
+                        arguments = listOf(
+                            navArgument("id") {
+                                type = NavType.StringType
+                                nullable = true
+                                defaultValue = null
+                            }
+                        )
+                    ) { backStackEntry ->
+                        BuzzkillRuleScreen(
+                            ruleId = backStackEntry.arguments?.getString("id"),
+                            onBack = { navController.popBackStack() }
                         )
                     }
                     composable("typemachine") {

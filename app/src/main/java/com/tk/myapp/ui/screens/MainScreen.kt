@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.NotificationsPaused
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material.icons.automirrored.outlined.ShortText
@@ -69,7 +70,8 @@ fun MainScreen(
     onNavigateToPermissions: () -> Unit,
     onNavigateToPhoneIntegration: () -> Unit,
     onNavigateToTypemachine: () -> Unit,
-    onNavigateToTexpand: () -> Unit
+    onNavigateToTexpand: () -> Unit,
+    onNavigateToBuzzkill: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -169,6 +171,18 @@ fun MainScreen(
                         accent = MaterialTheme.colorScheme.tertiaryContainer,
                         onAccent = MaterialTheme.colorScheme.onTertiaryContainer,
                         onClick = onNavigateToTexpand
+                    )
+                },
+                { shape ->
+                    NavSegment(
+                        shape = shape,
+                        title = "Buzzkill",
+                        supporting = "Dismiss or alarm on notifications",
+                        icon = Icons.Outlined.NotificationsPaused,
+                        polygon = MaterialShapes.SoftBurst,
+                        accent = MaterialTheme.colorScheme.errorContainer,
+                        onAccent = MaterialTheme.colorScheme.onErrorContainer,
+                        onClick = onNavigateToBuzzkill
                     )
                 },
                 { shape ->
