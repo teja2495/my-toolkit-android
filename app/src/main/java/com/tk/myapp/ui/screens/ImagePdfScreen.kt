@@ -46,7 +46,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.DragIndicator
@@ -76,6 +75,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -95,7 +95,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -129,8 +128,7 @@ fun ImageShareFlow(
             ArrangePdfScreen(
                 viewModel = viewModel,
                 onBack = { viewModel.showArrange = false },
-                onOpenPdf = onOpenPdf,
-                onFinish = onFinish
+                onOpenPdf = onOpenPdf
             )
         } else {
             ImageShareChoiceSheet(
@@ -334,8 +332,7 @@ private fun PageThumbnail(bitmap: Bitmap?, contentScale: ContentScale, modifier:
 private fun ArrangePdfScreen(
     viewModel: ImagePdfViewModel,
     onBack: () -> Unit,
-    onOpenPdf: (Uri) -> Unit,
-    onFinish: () -> Unit
+    onOpenPdf: (Uri) -> Unit
 ) {
     val saveState = viewModel.saveState
     val saving = saveState is PdfSaveState.Saving
@@ -456,27 +453,7 @@ private fun ArrangePdfScreen(
     }
 
     when (saveState) {
-        is PdfSaveState.Saved -> AlertDialog(
-            onDismissRequest = onFinish,
-            icon = {
-                Icon(
-                    Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(36.dp)
-                )
-            },
-            title = { Text("PDF saved") },
-            text = {
-                Text(
-                    "${saveState.filename} is in your Downloads folder.",
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            },
-            confirmButton = { Button(onClick = { onOpenPdf(saveState.uri) }) { Text("Open") } },
-            dismissButton = { TextButton(onClick = onFinish) { Text("Done") } }
-        )
+        is PdfSaveState.Saved -> LaunchedEffect(saveState) { onOpenPdf(saveState.uri) }
         is PdfSaveState.Failed -> AlertDialog(
             onDismissRequest = viewModel::dismissError,
             title = { Text("Couldn't save the PDF") },
