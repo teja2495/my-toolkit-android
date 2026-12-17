@@ -69,6 +69,14 @@
         </activity>
 
         <activity
+            android:name=".feature.imagepdf.ImageShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.MyApp.Translucent" />
+
+        <activity
             android:name=".feature.phoneintegration.PhoneClipboardSendActivity"
             android:excludeFromRecents="true"
             android:exported="false"

@@ -8,6 +8,7 @@ Follow these instructions before making code changes in this repository.
 - Follow the existing code architecture, folder structure, and UI design patterns already present in this repo.
 - Keep changes focused and incremental. Do not refactor unrelated features while implementing a request.
 - This app is for the user's personal needs. Features in this repo may be completely unrelated to each other, so do not force unrelated features into a shared abstraction unless the codebase already supports that pattern.
+- Don't add helper, hint, or instructional text to the UI (for example "Hold and drag to reorder"). I'm the only user and know how the app works. Add it only when I ask.
 
 ## Product Context
 

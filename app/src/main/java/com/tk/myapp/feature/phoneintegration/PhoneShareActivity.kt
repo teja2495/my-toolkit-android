@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.Intent
 import android.os.Bundle
 import androidx.core.content.ContextCompat
+import com.tk.myapp.feature.imagepdf.ImageShareActivity
+import com.tk.myapp.feature.imagepdf.SharedImages
 
 class PhoneShareActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -23,6 +25,11 @@ class PhoneShareActivity : Activity() {
         val shareIntent = intent ?: return
         val action = shareIntent.action ?: return
         if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) {
+            return
+        }
+        // Images only: let the user choose between sending to the Mac and making a PDF.
+        if (SharedImages.isImageOnlyShare(this, shareIntent)) {
+            startActivity(SharedImages.forward(this, shareIntent, ImageShareActivity::class.java))
             return
         }
         ContextCompat.startForegroundService(
