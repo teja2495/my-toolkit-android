@@ -29,7 +29,7 @@ Follow these instructions before making code changes in this repository.
 Run this from the repo root after every implementation task:
 
 ```bash
-./gradlew assembleDebug && adb install --user 0 -r app/build/outputs/apk/debug/app-debug.apk && adb shell am force-stop com.tk.myapp && adb shell am start -W -n com.tk.myapp/com.tk.myapp.MainActivity
+./gradlew assembleDebug && DEVICE="$(~/.local/bin/android-targets | head -1)" && [ -n "$DEVICE" ] && adb -s "$DEVICE" install --user 0 -r app/build/outputs/apk/debug/app-debug.apk && adb -s "$DEVICE" shell am force-stop com.tk.myapp && adb -s "$DEVICE" shell am start -W -n com.tk.myapp/com.tk.myapp.MainActivity
 ```
 
 If it fails because of code or build issues, fix them before finishing.
