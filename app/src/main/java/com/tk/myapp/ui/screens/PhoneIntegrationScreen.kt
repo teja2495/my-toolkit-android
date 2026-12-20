@@ -9,6 +9,7 @@ import android.os.Build
 import android.os.PowerManager
 import android.os.Environment
 import android.provider.Settings
+import android.text.format.DateUtils
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -51,6 +52,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.LaptopMac
 import androidx.compose.material.icons.outlined.PhoneAndroid
@@ -262,6 +264,40 @@ fun PhoneIntegrationScreen(
                 }
             }
         )
+
+        uiState.vaultSyncedAtMillis?.let { syncedAt ->
+            SegmentedSection(
+                title = "PM",
+                items = listOf { shape ->
+                    Segment(shape = shape) {
+                        SegmentRow(
+                            headline = "PM vault",
+                            supporting = if (uiState.didVaultSyncFail) {
+                                "Couldn't sync"
+                            } else {
+                                "Synced ${DateUtils.getRelativeTimeSpanString(syncedAt)}"
+                            },
+                            leading = {
+                                Icon(
+                                    Icons.Outlined.Key,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
+                            },
+                            trailing = {
+                                FilledTonalButton(
+                                    onClick = controller::syncVault,
+                                    enabled = uiState.connectedPeerName != null && !uiState.isVaultSyncing,
+                                    shapes = ButtonDefaults.shapes()
+                                ) {
+                                    Text(if (uiState.isVaultSyncing) "Syncing…" else "Sync vault")
+                                }
+                            }
+                        )
+                    }
+                }
+            )
+        }
 
         SegmentedSection(
             title = "Trust",

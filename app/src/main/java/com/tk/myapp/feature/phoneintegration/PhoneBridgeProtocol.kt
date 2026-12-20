@@ -1,7 +1,7 @@
 package com.tk.myapp.feature.phoneintegration
 
 object PhoneBridgeProtocol {
-    const val version = 1
+    const val version = 2
     const val serviceType = "_tk-toolkit-phone._tcp."
     const val serviceNamePrefix = "Toolkit Android"
 
@@ -21,4 +21,11 @@ object PhoneBridgeProtocol {
     const val typeSetClipboardResult = "clipboard.set.result"
     const val typeCaptureScreen = "screen.capture"
     const val typeCaptureScreenResult = "screen.capture.result"
+    const val typeVaultOffer = "vault.offer"
+    const val typeVaultRequest = "vault.request"
+    const val typeVaultChunk = "vault.chunk"
+    const val typeVaultSaved = "vault.saved"
+    const val typeVaultUnavailable = "vault.unavailable"
+    const val typeVaultSync = "vault.sync"
+    const val typeVaultRemove = "vault.remove"
 }

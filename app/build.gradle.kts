@@ -4,12 +4,22 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
+// Personal builds use the same product name as the Mac apps. No local file disables sync.
+val pmProduct = providers.fileContents(rootProject.layout.projectDirectory.file("PMProduct.local.txt"))
+    .asText.orElse("").get().trim()
+require(pmProduct.matches(Regex("[A-Za-z]*"))) { "Invalid PM product name" }
+val pmNamespace = pmProduct.lowercase().ifEmpty { "pm" }
+
 android {
     namespace = "com.tk.myapp"
     compileSdk = 36
 
     defaultConfig {
+        buildConfigField("String", "PM_NAMESPACE", "\"$pmNamespace\"")
         applicationId = "com.tk.myapp"
+        buildConfigField("boolean", "PM_INTEGRATION", pmProduct.isNotEmpty().toString())
+        // Keep the provider reachable by previously installed clients.
+        manifestPlaceholders["pmVaultAuthority"] = "com.tk.myapp.${pmNamespace}vault"
         minSdk = 24
         targetSdk = 36
         versionCode = 1
@@ -19,6 +29,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // This is the build in daily use. Debuggable apps let anyone with USB debugging read their
+            // private files (the synced PM vault). Turn it on only to attach a debugger.
+            isDebuggable = false
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
@@ -35,6 +50,7 @@ android {
         jvmTarget = "11"
     }
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 }

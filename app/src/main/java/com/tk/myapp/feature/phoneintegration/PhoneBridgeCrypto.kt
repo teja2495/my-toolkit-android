@@ -56,7 +56,7 @@ class PhoneBridgeCrypto {
         agreement.init(localKeyPair.private)
         agreement.doPhase(remotePublicKey, true)
         val sharedSecret = agreement.generateSecret()
-        return hkdfSha256(sharedSecret, salt, "tk-toolkit-phone-v1".toByteArray(), 32)
+        return hkdfSha256(sharedSecret, salt, "tk-toolkit-phone-v2".toByteArray(), 32)
     }
 
     fun verificationCode(localPublicKeyBase64: String, remotePublicKeyBase64: String): String {

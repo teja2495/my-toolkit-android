@@ -104,3 +104,6 @@ obj/
 /android/app/release
 
 *.salive
+
+# Local PM product name for vault compatibility
+PMProduct.local.txt

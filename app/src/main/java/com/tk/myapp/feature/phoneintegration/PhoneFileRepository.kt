@@ -111,6 +111,8 @@ class PhoneFileRepository(private val context: Context) {
 
     fun openFileStream(documentUri: String): InputStream? {
         val uri = runCatching { Uri.parse(documentUri) }.getOrNull() ?: return null
+        // Only what listFiles hands out, never a path into Toolkit's own storage.
+        if (uri.scheme != "content" || uri.authority != MediaStore.AUTHORITY) return null
         return context.contentResolver.openInputStream(uri)
     }
 

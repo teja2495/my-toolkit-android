@@ -15,6 +15,11 @@ import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import com.tk.myapp.feature.pmvault.PMVaultAccess
+import com.tk.myapp.feature.pmvault.PM_LEGACY_NAMESPACE
+import com.tk.myapp.feature.pmvault.PMVaultOffer
+import com.tk.myapp.feature.pmvault.PMVaultReceiver
+import com.tk.myapp.feature.pmvault.PMVaultStore
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +51,8 @@ class PhoneIntegrationController private constructor(context: Context) {
     private val nsdManager = appContext.getSystemService(Context.NSD_SERVICE) as NsdManager
     private val deviceId = store.getDeviceId()
     private val deviceName = "${Build.MANUFACTURER.replaceFirstChar { it.uppercase() }} ${Build.MODEL}"
+    // Serialize trust changes with promotion and the final vault write, never a network read.
+    private val trustLock = Any()
     private val pendingConnections = ConcurrentHashMap<String, PendingConnection>()
     private val activeConnections = ConcurrentHashMap<String, PendingConnection>()
     private val queuedOutgoingShares = mutableListOf<QueuedOutgoingShare>()
@@ -58,8 +65,11 @@ class PhoneIntegrationController private constructor(context: Context) {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val macFolderCache = ConcurrentHashMap<String, List<MacRemoteFileItem>>()
 
-    private var serverSocket: ServerSocket? = null
+    @Volatile private var serverSocket: ServerSocket? = null
     private var serverJob: Job? = null
+
+    @Volatile
+    private var vaultSyncTimeout: Job? = null
     private var registrationListener: NsdManager.RegistrationListener? = null
 
     private val _uiState = MutableStateFlow(
@@ -68,7 +78,8 @@ class PhoneIntegrationController private constructor(context: Context) {
             deviceId = deviceId,
             trustedPeers = store.getTrustedPeers(),
             currentWifiNetwork = currentWifiNetworkName(),
-            trustedNetworks = store.getTrustedNetworks()
+            trustedNetworks = store.getTrustedNetworks(),
+            vaultSyncedAtMillis = PMVaultStore.syncedAtMillis(appContext)
         )
     )
     val uiState: StateFlow<PhoneBridgeUiState> = _uiState
@@ -136,10 +147,12 @@ class PhoneIntegrationController private constructor(context: Context) {
         serverSocket = null
         serverJob?.cancel()
         serverJob = null
-        pendingConnections.values.forEach { it.close() }
-        activeConnections.values.forEach { it.close() }
-        pendingConnections.clear()
-        activeConnections.clear()
+        synchronized(trustLock) {
+            pendingConnections.values.forEach { it.close() }
+            activeConnections.values.forEach { it.close() }
+            pendingConnections.clear()
+            activeConnections.clear()
+        }
         queuedOutgoingShares.clear()
         activeOutgoingShareRequestIds.clear()
         activeOutgoingClipboardRequestIds.clear()
@@ -225,7 +238,8 @@ class PhoneIntegrationController private constructor(context: Context) {
         }
     }
 
-    fun removeTrustedPeer(peerId: String) {
+    fun removeTrustedPeer(peerId: String) = synchronized(trustLock) {
+        val removed = store.getTrustedPeers().filter { it.id == peerId }
         store.removeTrustedPeer(peerId)
         activeConnections.remove(peerId)?.close()
         pendingConnections.entries
@@ -235,6 +249,7 @@ class PhoneIntegrationController private constructor(context: Context) {
                 connection.localDecision.complete(false)
                 connection.close()
             }
+        removed.forEach { removeVault(it.publicKeyBase64) }
         _uiState.update {
             it.copy(
                 trustedPeers = store.getTrustedPeers(),
@@ -462,7 +477,15 @@ class PhoneIntegrationController private constructor(context: Context) {
             return
         }
 
-        val clipboardText = clipboardManager.primaryClip
+        val clip = clipboardManager.primaryClip
+        val isSensitive = clip?.description?.extras?.getBoolean(EXTRA_IS_SENSITIVE, false) == true
+        if (isSensitive || clip?.description?.label?.toString() == "quicksearch_secure") {
+            val message = "Sensitive clipboard content stays on this device."
+            if (showToast) showToast(message)
+            _uiState.update { it.copy(statusMessage = message) }
+            return
+        }
+        val clipboardText = clip
             ?.takeIf { it.itemCount > 0 }
             ?.getItemAt(0)
             ?.coerceToText(appContext)
@@ -575,25 +598,34 @@ class PhoneIntegrationController private constructor(context: Context) {
 
     private suspend fun handleClient(socket: Socket) {
         socket.tcpNoDelay = true
+        socket.soTimeout = 15_000
         val input = BufferedInputStream(socket.getInputStream())
         val output = BufferedOutputStream(socket.getOutputStream())
-        var activePeerId: String? = null
+        val requestId = java.util.UUID.randomUUID().toString()
+        val listener = serverSocket
+        var session: PendingConnection? = null
         runCatching {
-            val hello = JSONObject(readFrame(input).decodeToString())
+            val hello = JSONObject(readFrame(input, 16 * 1024).decodeToString())
             require(hello.optString("type") == PhoneBridgeProtocol.typePairHello)
-            require(hello.optInt("protocolVersion") == PhoneBridgeProtocol.version)
+            require(hello.opt("protocolVersion") == PhoneBridgeProtocol.version)
+            require(hello.optString("platform") == "macos")
+            val challenge = hello.getString("challenge")
+            val peerId = hello.getString("deviceId")
+            require(BridgeSession.validId(challenge) && BridgeSession.validId(peerId))
 
             val localKeyPair = crypto.getOrCreateIdentityKeyPair()
             val localPublicKey = crypto.publicKeyToBase64(localKeyPair.public)
             val remotePublicKeyBase64 = hello.getString("publicKey")
+            require(remotePublicKeyBase64.length <= 256)
             val remotePublicKey = crypto.publicKeyFromBase64(remotePublicKeyBase64)
+            require(crypto.publicKeyToBase64(remotePublicKey) == remotePublicKeyBase64)
             val salt = crypto.randomBytes(32)
-            val sessionKey = crypto.deriveSessionKey(localKeyPair, remotePublicKey, salt)
-            val peerId = hello.getString("deviceId")
+            val context = "$challenge:$peerId:$deviceId".toByteArray()
+            val sessionKey = crypto.deriveSessionKey(localKeyPair, remotePublicKey, salt + context)
             val peerName = hello.optString("deviceName", "Mac")
             val remoteTrustsThisPhone = hello.optBoolean("trustedPeer", false)
             val code = crypto.verificationCode(localPublicKey, remotePublicKeyBase64)
-            val requestId = "${peerId}-${System.currentTimeMillis()}"
+            require(peerName.isNotBlank() && peerName.toByteArray().size <= 256)
             val isTrustedPeer = store.getTrustedPeers().any {
                 it.id == peerId && it.publicKeyBase64 == remotePublicKeyBase64
             }
@@ -606,6 +638,7 @@ class PhoneIntegrationController private constructor(context: Context) {
                 output,
                 JSONObject()
                     .put("type", PhoneBridgeProtocol.typePairChallenge)
+                    .put("challenge", challenge)
                     .put("protocolVersion", PhoneBridgeProtocol.version)
                     .put("deviceId", deviceId)
                     .put("deviceName", deviceName)
@@ -625,7 +658,16 @@ class PhoneIntegrationController private constructor(context: Context) {
                 peerName = peerName,
                 remotePublicKeyBase64 = remotePublicKeyBase64
             )
-            pendingConnections[requestId] = pending
+            session = pending
+            socket.soTimeout = 90_000
+            synchronized(trustLock) {
+                check(listener != null && listener === serverSocket && !listener.isClosed && !socket.isClosed)
+                val trusted = store.getTrustedPeers()
+                check(BridgeSession.matchesIdentity(peerId, remotePublicKeyBase64, trusted))
+                check(!isTrustedPeer || trusted.any { it.id == peerId })
+                check(pendingConnections.isEmpty()) { "Another pairing is in progress" }
+                pendingConnections[requestId] = pending
+            }
             if (isTrustedPeer && remoteTrustsThisPhone) {
                 Log.d(TAG, "Auto-approving trusted peerId=$peerId peerName=$peerName")
                 pending.localDecision.complete(true)
@@ -660,7 +702,7 @@ class PhoneIntegrationController private constructor(context: Context) {
                 "Received pair decision peerId=$peerId approved=${remoteDecision.optBoolean("approved", false)}"
             )
             if (remoteDecision.optString("type") != PhoneBridgeProtocol.typePairDecision ||
-                !remoteDecision.optBoolean("approved", false)
+                remoteDecision.opt("approved") != true
             ) {
                 pendingConnections.remove(requestId)
                 pending.close()
@@ -675,32 +717,29 @@ class PhoneIntegrationController private constructor(context: Context) {
                 return@runCatching
             }
 
-            val localApproved = pending.localDecision.await()
+            val localApproved = kotlinx.coroutines.withTimeout(90_000L) { pending.localDecision.await() }
             if (!localApproved) {
                 pendingConnections.remove(requestId)
                 pending.close()
                 return@runCatching
             }
 
-            val now = System.currentTimeMillis()
-            store.saveTrustedPeer(
-                TrustedPhonePeer(
-                    id = pending.peerId,
-                    name = pending.peerName,
-                    publicKeyBase64 = pending.remotePublicKeyBase64,
-                    pairedAtMillis = now,
-                    lastSeenMillis = now
-                )
-            )
+            socket.soTimeout = 0
+            synchronized(trustLock) {
+                check(pendingConnections.remove(requestId, pending) && !socket.isClosed)
+                check(BridgeSession.matchesIdentity(peerId, remotePublicKeyBase64, store.getTrustedPeers()))
+                val now = System.currentTimeMillis()
+                store.saveTrustedPeer(TrustedPhonePeer(peerId, peerName, remotePublicKeyBase64, now, now))
+                activeConnections.put(peerId, pending)?.close()
+            }
             pending.sendEncrypted(
                 JSONObject()
                     .put("type", PhoneBridgeProtocol.typePairComplete)
                     .put("trusted", true)
+                    .put("${PM_LEGACY_NAMESPACE}Vault", PMVaultAccess.isPersonalBuild(appContext))
             )
             Log.d(TAG, "Pairing completed peerId=${pending.peerId} peerName=${pending.peerName}")
-            pendingConnections.remove(requestId)
-            activeConnections[pending.peerId] = pending
-            activePeerId = pending.peerId
+            check(activeConnections[peerId] === pending)
             _uiState.update {
                 it.copy(
                     connectionState = PhoneBridgeConnectionState.Connected,
@@ -714,7 +753,9 @@ class PhoneIntegrationController private constructor(context: Context) {
 
             while (!socket.isClosed) {
                 val message = pending.readEncrypted()
-                val type = message.optString("type")
+                check(activeConnections[peerId] === pending && !socket.isClosed)
+                val type = message.getString("type")
+                require(!type.startsWith("pair."))
                 Log.d(TAG, "Received encrypted message type=$type peerId=${pending.peerId}")
                 when (type) {
                     PhoneBridgeProtocol.typeListFiles -> handleListFiles(message, pending)
@@ -726,6 +767,14 @@ class PhoneIntegrationController private constructor(context: Context) {
                     PhoneBridgeProtocol.typeSetClipboard -> handleSetClipboard(message, pending)
                     PhoneBridgeProtocol.typeSetClipboardResult -> handleSetClipboardResult(message, pending)
                     PhoneBridgeProtocol.typeCaptureScreen -> handleCaptureScreen(message, pending)
+                    PhoneBridgeProtocol.typeVaultOffer -> handleVaultOffer(message, pending)
+                    PhoneBridgeProtocol.typeVaultChunk -> handleVaultChunk(message, pending)
+                    PhoneBridgeProtocol.typeVaultUnavailable -> finishVaultSync(failed = true)
+                    PhoneBridgeProtocol.typeVaultRemove -> synchronized(trustLock) {
+                        check(activeConnections[peerId] === pending && !socket.isClosed)
+                        pending.vaultReceiver.reset()
+                        removeVault(pending.remotePublicKeyBase64)
+                    }
                     PhoneBridgeProtocol.typeError -> handleShareError(message)
                 }
             }
@@ -735,8 +784,14 @@ class PhoneIntegrationController private constructor(context: Context) {
                 "Client connection failed remote=${socket.inetAddress.hostAddress}",
                 error
             )
-            if (activePeerId != null) {
-                activeConnections.remove(activePeerId)
+            val failed = session
+            failed?.close()
+            runCatching { socket.close() }
+            if (failed == null) return@onFailure
+            synchronized(trustLock) {
+                pendingConnections.remove(requestId, failed)
+                activeConnections.remove(failed.peerId, failed)
+                if (activeConnections.isNotEmpty() || pendingConnections.isNotEmpty()) return@onFailure
             }
             activeMacFileDownloads.values.forEach { transfer ->
                 runCatching { transfer.output.close() }
@@ -762,6 +817,112 @@ class PhoneIntegrationController private constructor(context: Context) {
             }
             runCatching { socket.close() }
         }
+    }
+
+    private fun handleVaultOffer(message: JSONObject, pending: PendingConnection) {
+        if (!PMVaultAccess.isPersonalBuild(appContext)) return
+        val offer = PMVaultOffer(
+            sha256 = message.optString("sha256"),
+            size = message.opt("size") as? Int ?: 0,
+            encryptionAlgorithm = message.optString("encryption_algo"),
+            kdfAlgorithm = message.optString("kdf_algo"),
+            kdfIterations = message.opt("kdf_iter") as? Int ?: 0,
+            hasKeyfile = message.opt("have_keyfile") as? Int ?: 1
+        )
+        pending.vaultReceiver.reset()
+        if (!offer.isValid || offer.size % 1024 != 0 ||
+            !PMVaultStore.canReceiveFrom(appContext, pending.remotePublicKeyBase64)
+        ) {
+            finishVaultSync(failed = true)
+            return
+        }
+        val savedSha256 = PMVaultStore.savedSha256(appContext)
+        if (!pending.vaultReceiver.accept(offer, savedSha256)) {
+            if (offer.sha256 == savedSha256) {
+                synchronized(trustLock) {
+                    check(activeConnections[pending.peerId] === pending && !pending.socket.isClosed)
+                    PMVaultStore.markCurrent(appContext, pending.remotePublicKeyBase64)
+                }
+                confirmVaultSaved(offer.sha256, pending)
+            } else {
+                finishVaultSync(failed = true)
+            }
+            return
+        }
+        beginVaultSync()
+        pending.sendEncrypted(
+            JSONObject()
+                .put("type", PhoneBridgeProtocol.typeVaultRequest)
+                .put("sha256", offer.sha256)
+        )
+    }
+
+    /** A bad chunk or a failed save only skips this copy; the Mac offers it again on the next connection. */
+    private fun handleVaultChunk(message: JSONObject, pending: PendingConnection) {
+        runCatching {
+            val (offer, vault) = pending.vaultReceiver.append(
+                sha256 = message.optString("sha256"),
+                chunkIndex = message.opt("chunkIndex") as? Int ?: -1,
+                data = android.util.Base64.decode(message.getString("data").also { require(it.length <= 349_528) }, android.util.Base64.NO_WRAP)
+            ) ?: return
+            synchronized(trustLock) {
+                check(activeConnections[pending.peerId] === pending && !pending.socket.isClosed)
+                PMVaultStore.save(appContext, offer, pending.remotePublicKeyBase64, vault)
+            }
+            confirmVaultSaved(offer.sha256, pending)
+            Log.d(TAG, "Saved the encrypted vault")
+        }.onFailure { error ->
+            pending.vaultReceiver.reset()
+            finishVaultSync(failed = true)
+            Log.e(TAG, "Failed to save the encrypted vault", error)
+        }
+    }
+
+    private fun confirmVaultSaved(sha256: String, pending: PendingConnection) {
+        finishVaultSync(failed = false)
+        pending.sendEncrypted(
+            JSONObject()
+                .put("type", PhoneBridgeProtocol.typeVaultSaved)
+                .put("sha256", sha256)
+        )
+    }
+
+    /** Asks the Mac to send its vault now, if it has changed. */
+    fun syncVault() {
+        val connection = activeConnections.values.firstOrNull {
+            PMVaultStore.canReceiveFrom(appContext, it.remotePublicKeyBase64)
+        } ?: return
+        beginVaultSync()
+        scope.launch {
+            runCatching {
+                connection.sendEncrypted(JSONObject().put("type", PhoneBridgeProtocol.typeVaultSync))
+            }.onFailure { finishVaultSync(failed = true) }
+        }
+    }
+
+    private fun beginVaultSync() {
+        vaultSyncTimeout?.cancel()
+        _uiState.update { it.copy(isVaultSyncing = true, didVaultSyncFail = false) }
+        vaultSyncTimeout = scope.launch {
+            kotlinx.coroutines.delay(VAULT_SYNC_TIMEOUT_MS)
+            finishVaultSync(failed = true)
+        }
+    }
+
+    private fun finishVaultSync(failed: Boolean) {
+        vaultSyncTimeout?.cancel()
+        _uiState.update {
+            it.copy(
+                isVaultSyncing = false,
+                didVaultSyncFail = failed,
+                vaultSyncedAtMillis = PMVaultStore.syncedAtMillis(appContext)
+            )
+        }
+    }
+
+    private fun removeVault(peerPublicKey: String) {
+        PMVaultStore.deleteFrom(appContext, peerPublicKey)
+        finishVaultSync(failed = false)
     }
 
     private fun handleListFiles(message: JSONObject, pending: PendingConnection) {
@@ -1030,19 +1191,23 @@ class PhoneIntegrationController private constructor(context: Context) {
     private fun handleSetClipboard(message: JSONObject, pending: PendingConnection) {
         val requestId = message.optString("requestId")
         val text = message.optString("text")
-        if (text.isEmpty()) {
+        val isSensitive = message.optBoolean("sensitive", false)
+        if (isSensitive || text.isEmpty()) {
             scope.launch {
                 pending.sendEncrypted(
                     JSONObject()
-                        .put("type", PhoneBridgeProtocol.typeError)
-                        .put("message", "Toolkit received an invalid clipboard payload.")
+                        .put("type", PhoneBridgeProtocol.typeSetClipboardResult)
+                        .put("requestId", requestId)
+                        .put("success", false)
+                        .put("message", "Clipboard content blocked.")
                 )
             }
             return
         }
 
         mainHandler.post {
-            clipboardManager.setPrimaryClip(ClipData.newPlainText("Toolkit Mac Clipboard", text))
+            val clip = ClipData.newPlainText("Toolkit Mac Clipboard", text)
+            clipboardManager.setPrimaryClip(clip)
             _uiState.update {
                 it.copy(statusMessage = "Updated Android clipboard from ${pending.peerName}")
             }
@@ -1283,10 +1448,10 @@ class PhoneIntegrationController private constructor(context: Context) {
         nsdManager.registerService(serviceInfo, NsdManager.PROTOCOL_DNS_SD, listener)
     }
 
-    private fun readFrame(input: BufferedInputStream): ByteArray {
+    private fun readFrame(input: BufferedInputStream, limit: Int = MAX_FRAME_SIZE): ByteArray {
         val header = input.readNBytesCompat(4)
         val size = ByteBuffer.wrap(header).int
-        require(size in 1..MAX_FRAME_SIZE) { "Invalid bridge frame size" }
+        require(size in 1..limit) { "Invalid bridge frame size" }
         return input.readNBytesCompat(size)
     }
 
@@ -1318,16 +1483,28 @@ class PhoneIntegrationController private constructor(context: Context) {
         val remotePublicKeyBase64: String,
         val localDecision: CompletableDeferred<Boolean> = CompletableDeferred()
     ) {
+        val vaultReceiver = PMVaultReceiver()
+        private val frames = BridgeSession()
+
         fun readEncrypted(): JSONObject {
             val decrypted = crypto.decrypt(sessionKey, readFrame(input))
-            return JSONObject(decrypted.decodeToString())
+            return JSONObject(decrypted.decodeToString()).also { frames.receive(it.getString("_frame")) }
         }
 
+        @Synchronized
         fun sendEncrypted(message: JSONObject) {
-            writeFrame(output, crypto.encrypt(sessionKey, message.toString().toByteArray()))
+            check(!socket.isClosed)
+            try {
+                message.put("_frame", frames.outgoing())
+                writeFrame(output, crypto.encrypt(sessionKey, message.toString().toByteArray()))
+            } catch (error: Exception) {
+                close()
+                throw error
+            }
         }
 
         fun close() {
+            localDecision.complete(false)
             runCatching { socket.close() }
         }
     }
@@ -1367,6 +1544,9 @@ class PhoneIntegrationController private constructor(context: Context) {
         private const val MAX_FRAME_SIZE = 2 * 1024 * 1024
         private const val FILE_CHUNK_SIZE_BYTES = 256 * 1024
         private const val TAG = "PhoneIntegration"
+        /** `ClipDescription.EXTRA_IS_SENSITIVE`, which needs API 33 to reference; older versions may honor it too. */
+        private const val EXTRA_IS_SENSITIVE = "android.content.extra.IS_SENSITIVE"
+        private const val VAULT_SYNC_TIMEOUT_MS = 60_000L
 
         @Volatile
         private var instance: PhoneIntegrationController? = null

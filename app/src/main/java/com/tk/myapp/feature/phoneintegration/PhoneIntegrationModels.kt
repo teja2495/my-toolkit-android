@@ -40,7 +40,11 @@ data class PhoneBridgeUiState(
     val currentMacFolderCategory: MacRemoteFileCategory? = null,
     val currentMacFolderTitle: String = "",
     val currentMacFolderDocumentUri: String? = null,
-    val currentMacFolderEntries: List<MacRemoteFileItem> = emptyList()
+    val currentMacFolderEntries: List<MacRemoteFileItem> = emptyList(),
+    /** Null until a vault has been synced. */
+    val vaultSyncedAtMillis: Long? = null,
+    val isVaultSyncing: Boolean = false,
+    val didVaultSyncFail: Boolean = false
 )
 
 enum class ShareHandlingMode {

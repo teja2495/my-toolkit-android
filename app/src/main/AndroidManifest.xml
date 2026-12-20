@@ -130,6 +130,14 @@
             </intent-filter>
         </service>
 
+        <!-- The encrypted PM vault, for Quick Search only: the provider checks the caller's
+             package and signing key. -->
+        <provider
+            android:name=".feature.pmvault.PMVaultProvider"
+            android:authorities="${pmVaultAuthority}"
+            android:exported="true"
+            tools:ignore="ExportedContentProvider" />
+
         <!-- Buzzkill -->
         <service
             android:name=".feature.buzzkill.BuzzkillListenerService"
