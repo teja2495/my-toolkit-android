@@ -29,7 +29,11 @@ Follow these instructions before making code changes in this repository.
 Run this from the repo root after every implementation task:
 
 ```bash
-./gradlew assembleDebug && DEVICE="$(~/.local/bin/android-targets | head -1)" && [ -n "$DEVICE" ] && adb -s "$DEVICE" install --user 0 -r app/build/outputs/apk/debug/app-debug.apk && adb -s "$DEVICE" shell am force-stop com.tk.myapp && adb -s "$DEVICE" shell am start -W -n com.tk.myapp/com.tk.myapp.MainActivity
+~/.local/bin/android-personal my-toolkit-android --install
 ```
+
+This builds the debug APK, signs it with the personal key, then installs and launches it. Signing asks the user for Touch ID; if it is cancelled or times out, ask them before running it again. With more than one device connected, set `ANDROID_SERIAL`.
+
+Never install `app/build/outputs/apk/debug/app-debug.apk` directly: it is signed with the debug key, while the installed app uses the personal key, which the Quick Search vault integration requires. Don't uninstall the app to get around a signature mismatch, as that deletes its data. To check only that the code builds, run `./gradlew assembleDebug`.
 
 If it fails because of code or build issues, fix them before finishing.
