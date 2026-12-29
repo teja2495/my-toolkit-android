@@ -10,6 +10,14 @@ Follow these instructions before making code changes in this repository.
 - This app is for the user's personal needs. Features in this repo may be completely unrelated to each other, so do not force unrelated features into a shared abstraction unless the codebase already supports that pattern.
 - Don't add helper, hint, or instructional text to the UI (for example "Hold and drag to reorder"). I'm the only user and know how the app works. Add it only when I ask.
 
+## Public repository
+
+This repository is public, including its commit history.
+
+- Before writing anything private to a tracked file, stop and warn me, and suggest keeping it out of the repo (local settings, the keychain, or an ignored file). This holds even when I gave you the value myself and asked for it. Private means real names, email addresses, phone numbers, addresses, or account details of me or anyone else, as well as API keys, tokens, passwords, and personal data in tests, fixtures, screenshots, or logs.
+- Before any commit or push, check the full diff and the commit message for the same things, and warn me before going ahead if you find any.
+- If something private was already pushed, tell me right away. Removing it in a new commit isn't enough, as it stays in the history.
+
 ## Product Context
 
 - This is a personal Android utility app with multiple independent features.
