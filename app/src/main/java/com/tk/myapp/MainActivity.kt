@@ -19,6 +19,7 @@ import com.tk.myapp.feature.phoneintegration.PhoneIntegrationController
 import com.tk.myapp.ui.screens.ApiKeysScreen
 import com.tk.myapp.ui.screens.BuzzkillRuleScreen
 import com.tk.myapp.ui.screens.BuzzkillScreen
+import com.tk.myapp.ui.screens.DevOptionsScreen
 import com.tk.myapp.ui.screens.MacFolderBrowserScreen
 import com.tk.myapp.ui.screens.MainScreen
 import com.tk.myapp.ui.screens.PermissionsScreen
@@ -70,7 +71,8 @@ class MainActivity : ComponentActivity() {
                             onNavigateToPhoneIntegration = { navController.navigate("phone_integration") },
                             onNavigateToTypemachine = { navController.navigate("typemachine") },
                             onNavigateToTexpand = { navController.navigate("texpand") },
-                            onNavigateToBuzzkill = { navController.navigate("buzzkill") }
+                            onNavigateToBuzzkill = { navController.navigate("buzzkill") },
+                            onNavigateToDevOptions = { navController.navigate("dev_options") }
                         )
                     }
                     composable("buzzkill") {
@@ -101,6 +103,9 @@ class MainActivity : ComponentActivity() {
                     }
                     composable("texpand") {
                         TexpandScreen(onBack = { navController.popBackStack() })
+                    }
+                    composable("dev_options") {
+                        DevOptionsScreen(onBack = { navController.popBackStack() })
                     }
                     composable("api_keys") {
                         ApiKeysScreen(onBack = { navController.popBackStack() })

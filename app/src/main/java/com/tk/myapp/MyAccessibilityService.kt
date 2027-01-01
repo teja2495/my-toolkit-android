@@ -19,6 +19,7 @@ import com.tk.myapp.api.Message
 import com.tk.myapp.api.OpenAiRequest
 import com.tk.myapp.data.common.Storage
 import com.tk.myapp.data.rewritely.RewritePrompt
+import com.tk.myapp.feature.devoptions.DevOptionsGuard
 import com.tk.myapp.feature.texpand.TexpandExpander
 import com.tk.myapp.feature.typemachine.TypemachineRecorder
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +47,8 @@ class MyAccessibilityService : AccessibilityService() {
     
     private val storage by lazy { Storage(applicationContext) }
     
+    private val devOptionsGuard by lazy { DevOptionsGuard(this) }
+
     private val channelId = "accessibility_service_channel"
     private val notificationId = 1001
     
@@ -63,6 +66,8 @@ class MyAccessibilityService : AccessibilityService() {
         instance = this
         Log.d(TAG, "Service connected")
         startForeground()
+        runCatching { devOptionsGuard.refresh() }
+            .onFailure { Log.e(TAG, "Developer options check failed", it) }
     }
 
     private fun startForeground() {
@@ -96,6 +101,10 @@ class MyAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        event?.let {
+            runCatching { devOptionsGuard.onEvent(it) }
+                .onFailure { e -> Log.e(TAG, "Developer options check failed", e) }
+        }
         if (ignoringTextChanges) return
         
         when (event?.eventType) {
@@ -362,6 +371,8 @@ class MyAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         if (instance === this) instance = null
+        runCatching { devOptionsGuard.stop() }
+            .onFailure { Log.e(TAG, "Developer options restore failed", it) }
         super.onDestroy()
         scope.cancel()
         Log.d(TAG, "Service destroyed")

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.outlined.DeveloperMode
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.NotificationsPaused
@@ -71,7 +72,8 @@ fun MainScreen(
     onNavigateToPhoneIntegration: () -> Unit,
     onNavigateToTypemachine: () -> Unit,
     onNavigateToTexpand: () -> Unit,
-    onNavigateToBuzzkill: () -> Unit
+    onNavigateToBuzzkill: () -> Unit,
+    onNavigateToDevOptions: () -> Unit
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -183,6 +185,18 @@ fun MainScreen(
                         accent = MaterialTheme.colorScheme.errorContainer,
                         onAccent = MaterialTheme.colorScheme.onErrorContainer,
                         onClick = onNavigateToBuzzkill
+                    )
+                },
+                { shape ->
+                    NavSegment(
+                        shape = shape,
+                        title = "Developer options",
+                        supporting = "Off while selected apps are open",
+                        icon = Icons.Outlined.DeveloperMode,
+                        polygon = MaterialShapes.Cookie9Sided,
+                        accent = MaterialTheme.colorScheme.primaryContainer,
+                        onAccent = MaterialTheme.colorScheme.onPrimaryContainer,
+                        onClick = onNavigateToDevOptions
                     )
                 },
                 { shape ->
