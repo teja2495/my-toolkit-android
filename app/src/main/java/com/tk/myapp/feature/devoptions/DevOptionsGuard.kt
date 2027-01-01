@@ -101,11 +101,14 @@ class DevOptionsGuard(private val service: AccessibilityService) {
     companion object {
         private const val RESTORE_DELAY_MS = 1000L
 
+        /** Hidden in the SDK as Settings.Global.ADB_WIFI_ENABLED. */
+        const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
+
         /** In the order they are turned back on. */
         private val SETTINGS = listOf(
             Settings.Global.DEVELOPMENT_SETTINGS_ENABLED,
             Settings.Global.ADB_ENABLED,
-            "adb_wifi_enabled"
+            ADB_WIFI_ENABLED
         )
 
         fun hasPermission(context: Context): Boolean =
